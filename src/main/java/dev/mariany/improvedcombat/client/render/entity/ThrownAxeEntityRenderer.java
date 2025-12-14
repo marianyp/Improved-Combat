@@ -4,10 +4,11 @@ import dev.mariany.improvedcombat.client.render.entity.state.ThrownAxeEntityRend
 import dev.mariany.improvedcombat.entity.custom.ThrownAxeEntity;
 import dev.mariany.improvedcombat.tag.ICTags;
 import net.minecraft.client.item.ItemModelManager;
-import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.render.entity.ItemEntityRenderer;
+import net.minecraft.client.render.state.CameraRenderState;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.random.Random;
@@ -45,30 +46,35 @@ public class ThrownAxeEntityRenderer extends EntityRenderer<ThrownAxeEntity, Thr
     public void render(
             ThrownAxeEntityRenderState state,
             MatrixStack matrices,
-            VertexConsumerProvider vertexConsumers,
-            int light
+            OrderedRenderCommandQueue queue,
+            CameraRenderState cameraState
     ) {
         matrices.push();
 
         matrices.scale(1.5F, 1.5F, 1.5F);
+
         matrices.multiply(RotationAxis.NEGATIVE_Y.rotationDegrees(90 - state.yaw));
+
+        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(state.pitch));
+
+        matrices.translate(-0.15F, 0, 0);
+
         matrices.multiply(RotationAxis.NEGATIVE_Z.rotationDegrees(state.spinDuration * 15));
 
         if (!state.rightFacing) {
-            matrices.multiply(RotationAxis.NEGATIVE_Y.rotationDegrees(180));
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0F));
         }
 
         ItemEntityRenderer.renderStack(
                 matrices,
-                vertexConsumers,
-                light,
+                queue,
+                state.light,
                 state,
-                this.random,
-                state.itemRenderState.getModelBoundingBox()
+                this.random
         );
 
         matrices.pop();
 
-        super.render(state, matrices, vertexConsumers, light);
+        super.render(state, matrices, queue, cameraState);
     }
 }

@@ -113,7 +113,7 @@ public class ThrownAxeEntity extends PersistentProjectileEntity {
 
         if (loyaltyLevel > 0 && (this.dealtDamage || this.isNoClip()) && entity != null) {
             if (!this.isOwnerAlive()) {
-                if (this.getWorld() instanceof ServerWorld serverWorld &&
+                if (this.getEntityWorld() instanceof ServerWorld serverWorld &&
                         this.pickupType == PersistentProjectileEntity.PickupPermission.ALLOWED) {
                     this.dropStack(serverWorld, this.asItemStack(), 0.1F);
                 }
@@ -121,14 +121,14 @@ public class ThrownAxeEntity extends PersistentProjectileEntity {
                 this.discard();
             } else {
                 if (!(entity instanceof PlayerEntity) &&
-                        this.getPos().distanceTo(entity.getEyePos()) < entity.getWidth() + 1) {
+                        this.getEntityPos().distanceTo(entity.getEyePos()) < entity.getWidth() + 1) {
                     this.discard();
                     return;
                 }
 
                 this.setNoClip(true);
 
-                Vec3d offset = entity.getEyePos().subtract(this.getPos());
+                Vec3d offset = entity.getEyePos().subtract(this.getEntityPos());
                 this.setPos(this.getX(), this.getY() + offset.y * 0.015 * loyaltyLevel, this.getZ());
 
                 double multiplier = 0.05 * loyaltyLevel;
@@ -170,7 +170,8 @@ public class ThrownAxeEntity extends PersistentProjectileEntity {
                         itemEnchantmentsComponent.getEnchantmentEntries()
                 ) {
                     List<TargetedEnchantmentEffect<EnchantmentEntityEffect>> postAttackEffects = entry.getKey().value()
-                            .getEffect(EnchantmentEffectComponentTypes.POST_ATTACK);
+                                                                                                      .getEffect(
+                                                                                                              EnchantmentEffectComponentTypes.POST_ATTACK);
 
                     for (TargetedEnchantmentEffect<EnchantmentEntityEffect> effect : postAttackEffects) {
                         if (effect.effect() instanceof IgniteEnchantmentEffect) {
@@ -213,16 +214,21 @@ public class ThrownAxeEntity extends PersistentProjectileEntity {
                 (owner == null ? this : owner)
         );
 
-        if (this.getWorld() instanceof ServerWorld serverWorld) {
+        if (this.getEntityWorld() instanceof ServerWorld serverWorld) {
             damage.setValue(EnchantmentHelper.getDamage(serverWorld, weapon, victim, damageSource, damage.getValue()));
             damage.add(weapon.getItem().getBonusAttackDamage(victim, damage.getValue(), damageSource));
         }
 
         this.dealtDamage = true;
 
-        if (this.getWorld() instanceof ServerWorld serverWorld) {
-            EnchantmentHelper.onTargetDamaged(serverWorld, victim, damageSource, this.getItemStack(),
-                    item -> this.kill(serverWorld));
+        if (this.getEntityWorld() instanceof ServerWorld serverWorld) {
+            EnchantmentHelper.onTargetDamaged(
+                    serverWorld,
+                    victim,
+                    damageSource,
+                    this.getItemStack(),
+                    item -> this.kill(serverWorld)
+            );
         }
 
         if (victim.sidedDamage(damageSource, damage.getValue())) {
@@ -236,23 +242,23 @@ public class ThrownAxeEntity extends PersistentProjectileEntity {
             }
         }
 
-        this.deflect(ProjectileDeflection.SIMPLE, victim, this.getOwner(), false);
+        this.deflect(ProjectileDeflection.SIMPLE, victim, this.owner, false);
         this.setVelocity(this.getVelocity().multiply(0.02, 0.2, 0.02));
         this.playSound(ICSoundEvents.ITEM_AXE_HIT, 1F, 1F);
     }
 
     @Override
     protected void knockback(LivingEntity target, DamageSource source) {
-        double multiplier = this.getWorld() instanceof ServerWorld serverWorld
+        double multiplier = this.getEntityWorld() instanceof ServerWorld serverWorld
                 ? EnchantmentHelper.modifyKnockback(serverWorld, this.getItemStack(), target, source, 0.0F)
                 : 0;
 
         if (multiplier > 0) {
             double resistance = Math.max(0, 1 - target.getAttributeValue(EntityAttributes.KNOCKBACK_RESISTANCE));
             Vec3d knockback = this.getVelocity()
-                    .multiply(1, 0, 1)
-                    .normalize()
-                    .multiply(multiplier * 0.6 * resistance);
+                                  .multiply(1, 0, 1)
+                                  .normalize()
+                                  .multiply(multiplier * 0.6 * resistance);
 
             if (knockback.lengthSquared() > 0) {
                 target.addVelocity(knockback.x, 0.1, knockback.z);
@@ -282,12 +288,21 @@ public class ThrownAxeEntity extends PersistentProjectileEntity {
     }
 
     @Override
-    protected void onBlockHitEnchantmentEffects(ServerWorld world, BlockHitResult blockHitResult,
-                                                ItemStack weaponStack) {
+    protected void onBlockHitEnchantmentEffects(
+            ServerWorld world, BlockHitResult blockHitResult,
+            ItemStack weaponStack
+    ) {
         Vec3d vec3d = blockHitResult.getBlockPos().clampToWithin(blockHitResult.getPos());
-        EnchantmentHelper.onHitBlock(world, weaponStack,
-                this.getOwner() instanceof LivingEntity livingEntity ? livingEntity : null, this, null, vec3d,
-                world.getBlockState(blockHitResult.getBlockPos()), item -> this.kill(world));
+        EnchantmentHelper.onHitBlock(
+                world,
+                weaponStack,
+                this.getOwner() instanceof LivingEntity livingEntity ? livingEntity : null,
+                this,
+                null,
+                vec3d,
+                world.getBlockState(blockHitResult.getBlockPos()),
+                item -> this.kill(world)
+        );
     }
 
     @Override
@@ -295,9 +310,7 @@ public class ThrownAxeEntity extends PersistentProjectileEntity {
         if (isOwner(player)) {
             PlayerInventory inventory = player.getInventory();
 
-            ItemStack stack = inventory.getStack(this.slot);
-
-            if (stack.isEmpty()) {
+            if (inventory.getStack(this.slot).isEmpty()) {
                 inventory.setStack(this.slot, this.asItemStack());
                 return true;
             }
@@ -318,9 +331,19 @@ public class ThrownAxeEntity extends PersistentProjectileEntity {
     public void age() {
     }
 
+    @Override
+    protected void tickInVoid() {
+        if (!this.isNoClip() && this.getDataTracker().get(LOYALTY) <= 0) {
+            this.discard();
+        } else {
+            this.setNoClip(true);
+        }
+    }
+
     private byte getLoyalty(ItemStack stack) {
-        return this.getWorld() instanceof ServerWorld serverWorld ?
-                (byte) MathHelper.clamp(EnchantmentHelper.getTridentReturnAcceleration(serverWorld, stack, this),
+        return this.getEntityWorld() instanceof ServerWorld serverWorld ?
+                (byte) MathHelper.clamp(
+                        EnchantmentHelper.getTridentReturnAcceleration(serverWorld, stack, this),
                         0,
                         127
                 ) : 0;
